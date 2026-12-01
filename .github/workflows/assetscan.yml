@@ -53,6 +53,35 @@ jobs:
           if errorlevel 1 exit /b 1
           if not exist "%RUNNER_TEMP%\data-quick\software.csv" exit /b 1
           findstr /i skipped "%RUNNER_TEMP%\data-quick\consent.csv" >nul || exit /b 1
+      - uses: actions/setup-go@v5
+        if: matrix.shell == 'powershell'
+        with:
+          go-version-file: launcher/go.mod
+          cache-dependency-path: launcher/go.sum
+      - name: Build AssetScan.exe
+        if: matrix.shell == 'powershell'
+        shell: bash
+        run: ./launcher/build.sh
+      - name: Remote launcher (AssetScan.exe, default folders)
+        if: matrix.shell == 'powershell'
+        run: |
+          '' | ./remote/AssetScan.exe -NoResultDialog -ConsentEmail ci@example.com
+          if ($LASTEXITCODE) { exit 1 }
+          $d = Join-Path $env:LOCALAPPDATA 'AssetScan\assetscan-data'
+          ./tests/Test-CollectOutput.ps1 -DataDir $d
+          if ($LASTEXITCODE) { exit 1 }
+          $zips = @(Get-ChildItem -LiteralPath ([Environment]::GetFolderPath('Desktop')) -Filter 'assetscan_*.zip')
+          if ($zips.Count -ne 1) { throw "expected 1 zip on the Desktop, found $($zips.Count)" }
+          $x = Join-Path $env:RUNNER_TEMP 'unzipped'
+          Expand-Archive -LiteralPath $zips[0].FullName -DestinationPath $x
+          $out = Join-Path $env:RUNNER_TEMP 'export-zip'
+          ./usb/assetscan/Export.ps1 -DataDir $x -OutDir $out
+          if (@(Import-Csv (Join-Path $out 'hardware.csv')).Count -ne 1) { throw 'the zip did not merge into one machine' }
+      - uses: actions/upload-artifact@v4
+        if: matrix.shell == 'powershell'
+        with:
+          name: AssetScan
+          path: remote/
       - name: Network-share mode (NoMerge)
         run: |
           $d = Join-Path $env:RUNNER_TEMP 'data-nomerge'

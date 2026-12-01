@@ -212,6 +212,20 @@ try {
     Assert-Equal 0 $r.Machines 'empty data folder'
     Assert-Equal $expectedHeader ([IO.File]::ReadAllLines((Join-Path $tmp 'empty-out/hardware.csv'))[0]) 'empty export still has header'
 
+    # the zip AssetScan.exe leaves on a remote computer: unpacked, it is a data folder Export.ps1 can merge
+    $runName = '20260201T100000Z_PC-B_SN-AAA'
+    $zipPath = New-RunZip -RunDir (Join-Path $data "runs/$runName") -ZipPath (Join-Path $tmp 'zips/assetscan_run.zip')
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+    try { $entries = @($zip.Entries | ForEach-Object { $_.FullName } | Sort-Object) } finally { $zip.Dispose() }
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $data "runs/$runName") -File | ForEach-Object { "runs/$runName/$($_.Name)" } | Sort-Object)
+    Assert-Equal ($files -join ',') ($entries -join ',') 'run zip holds runs/<run>/<file> for every file'
+    $leftovers = @(Get-ChildItem -LiteralPath (Join-Path $tmp 'zips') -Filter '*.tmp')
+    Assert-Equal 0 $leftovers.Count 'run zip leaves no temp file'
+    $unzipped = Join-Path $tmp 'unzipped'
+    Expand-Archive -LiteralPath $zipPath -DestinationPath $unzipped
+    $r = Update-MasterFiles -DataDirs $unzipped -OutDir (Join-Path $tmp 'unzipped-out')
+    Assert-Equal '1|1' ('{0}|{1}' -f $r.Machines, $r.Runs) 'unpacked run zip merges as a data folder'
+
     Write-TextFileAtomic -Path (Join-Path $tmp 'atomic.txt') -Lines @('one')
     Write-TextFileAtomic -Path (Join-Path $tmp 'atomic.txt') -Lines @('two')
     Assert-Equal 'two' ([IO.File]::ReadAllLines((Join-Path $tmp 'atomic.txt'))[0]) 'atomic overwrite'

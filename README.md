@@ -22,6 +22,10 @@ It runs on Windows PowerShell 5.1, which is built into Windows 10 and 11, so not
 is installed on the computer being inventoried. It uses no admin rights and no
 network.
 
+For computers the stick does not reach, the same collector also comes as a single
+`AssetScan.exe` that can be sent through Drive (see
+[Remote computers](#remote-computers-assetscanexe)).
+
 ## Putting it on the stick
 
 Copy the **contents** of `usb/` to the root of the USB drive:
@@ -80,10 +84,86 @@ Command-line options (from PowerShell in `E:\assetscan`):
 .\Collect.ps1 -NoResultDialog                            # results in the console only, no window to close (scripts, remote runs)
 .\Collect.ps1 -SkipConsent                              # unattended: collect with no consent window, recorded as method=skipped
 .\Collect.ps1 -ConsentEmail maria@empresa.com.br         # consent given another way (paper, e-mail): no window, method=parameter
+.\Collect.ps1 -ZipDir C:\Users\maria\Desktop               # also pack this run into one zip there (AssetScan.exe does this)
 .\Export.ps1 -DataDir E:\assetscan-data, F:\assetscan-data -OutDir C:\inventario   # merge several sticks
 .\Export.ps1 -Delimiter ';'                              # for Excel with a pt-BR/European list separator
 .\Export.ps1 -History                                    # also hardware_history.csv, one row per run
 ```
+
+## Remote computers (AssetScan.exe)
+
+For computers the stick does not reach, `remote/` holds what goes in the shared
+Drive folder:
+
+```
+remote\
+  AssetScan.exe     the collector in one file; made by launcher/build.sh, not kept in git
+  LEIA-ME.txt       instructions for the person at the computer (Portuguese)
+```
+
+`AssetScan.exe` carries `Collect.ps1` and `AssetScanLib.ps1` inside it. When it is
+double-clicked, it unpacks them to a temporary folder and runs them with Windows
+PowerShell 5.1 the way `RUN.cmd` does: consent window, collection, results window.
+Then it removes the temporary folder. Nothing is installed and no admin rights are
+needed. If the run fails, the console stays open with the error until Enter is
+pressed.
+
+There is no stick to carry the data back, so each run is also packed into one zip
+on the user's Desktop, `assetscan_<run folder>.zip`. The results window shows its
+path under *Envie este arquivo para a equipe de TI*. A refusal makes a zip too,
+holding only the consent record. The data folder itself stays on that computer in
+`%LOCALAPPDATA%\AssetScan\assetscan-data`, so a later run there keeps its history
+the way the stick does. To change the sentence shown above the zip path, for
+example to name the Drive folder the file should go to, edit `$script:ZipSendNote`
+in `AssetScanLib.ps1` and rebuild.
+
+Arguments given to `AssetScan.exe` are passed on to `Collect.ps1`, so the options
+above work with it too (`AssetScan.exe -AssetId PAT-0412`). A `-DataDir` or
+`-ZipDir` given there replaces the default.
+
+### Building it
+
+```sh
+./launcher/build.sh        # needs Go 1.23 or later; Linux, macOS, or Git Bash on Windows
+```
+
+It copies the two scripts from `usb/assetscan/` into the launcher, runs the
+launcher's tests, and writes `remote/AssetScan.exe` (64-bit Windows 10 and 11; on
+ARM PCs it runs under emulation). **Rebuild after every change to
+`usb/assetscan/`**, or the .exe keeps running the old scripts. The build stops if
+a script has a non-ASCII character: Windows PowerShell 5.1 would show it garbled,
+so accents must be written as `\u` escapes (see [Consent](#consent)).
+
+The CI workflow also builds the .exe on every push to `main` and every pull
+request, runs it on the Windows runner, and keeps the `remote/` folder as the
+`AssetScan` workflow artifact, so a build can be downloaded from the run's page
+without installing Go.
+
+### Bringing the zips together
+
+Each zip holds `runs\<run folder>\...`, so unpacking all of them into one folder
+gives a data folder. Merge it on its own or together with the stick's:
+
+```powershell
+Get-ChildItem C:\inventario\recebidos -Filter *.zip |
+    ForEach-Object { Expand-Archive $_.FullName -DestinationPath C:\inventario\remote-data -Force }
+.\Export.ps1 -DataDir E:\assetscan-data, C:\inventario\remote-data -OutDir C:\inventario\export
+```
+
+Unpacking them into `E:\assetscan-data` also works. They then become ordinary
+runs on the stick, and the next `EXPORT.cmd` or collection includes them.
+
+### Before sending it out
+
+- **The .exe is not signed.** The first time it runs, Windows SmartScreen shows
+  *O Windows protegeu o computador*; `LEIA-ME.txt` tells the user to click
+  *Mais informações* → *Executar assim mesmo*. Some antivirus products also
+  distrust an unsigned program that starts PowerShell, and a strict policy can
+  block it outright. Signing it with the company's code-signing certificate
+  (`signtool sign /fd SHA256 /tr <timestamp URL> /td SHA256 remote\AssetScan.exe`)
+  makes these warnings much rarer.
+- The ExecutionPolicy and AppLocker limits of `RUN.cmd` apply here too (see
+  [Limitations](#limitations)).
 
 ## What is stored
 
@@ -347,13 +427,15 @@ policy; if that is a problem, delete `autorun.inf` and start the scan by hand.
 
 `tests/Test-AssetScan.ps1` checks the logic that does not need Windows. That
 covers placeholder and MAC handling, device type, model, machine key, software
-filtering, the CSV layout and header, carrying fields forward, and merging
-several runs.
+filtering, the CSV layout and header, carrying fields forward, merging
+several runs, and the run zip. `launcher/build.sh` runs the launcher's Go tests
+(arguments passed to PowerShell, unpacking the scripts) before it builds.
 
 The GitHub workflow `.github/workflows/assetscan.yml` runs these tests on a
 Windows runner under both Windows PowerShell 5.1 and PowerShell 7. It then runs
 the real collector there twice and checks the result, runs the export, and
-starts `RUN.cmd`.
+starts `RUN.cmd`. It also builds `AssetScan.exe`, runs it with its default
+folders, and checks that the Desktop zip merges with `Export.ps1`.
 
 ```powershell
 ./tests/Test-AssetScan.ps1

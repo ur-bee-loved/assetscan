@@ -6,6 +6,8 @@
     hardware.csv, software.csv, software_detail.csv, run.log), then <DataDir>\hardware.csv,
     software.csv and software_detail.csv are rebuilt with the latest run of every machine.
     -NoMerge skips that rebuild, for many computers writing to one network share at once.
+    -ZipDir also packs the finished run into <ZipDir>\assetscan_<run folder>.zip, for sending it
+    back from a remote computer (AssetScan.exe puts it on the Desktop).
     Nothing is read from the computer until the user accepts the consent window. -ConsentEmail
     records consent given some other way (on paper, by e-mail) and skips the window.
     -SkipConsent collects with no consent at all (unattended / autorun), recorded as method=skipped.
@@ -22,7 +24,8 @@ param(
     [switch]$NoMerge,
     [string]$ConsentEmail,
     [switch]$NoResultDialog,  # print the results only, for unattended runs and CI
-    [switch]$SkipConsent     # unattended: collect without the consent window (recorded as method=skipped)
+    [switch]$SkipConsent,    # unattended: collect without the consent window (recorded as method=skipped)
+    [string]$ZipDir          # also pack the run into a zip in this folder, to send it back
 )
 
 $ErrorActionPreference = 'Continue'
@@ -30,6 +33,8 @@ $ErrorActionPreference = 'Continue'
 
 if (-not $DataDir) { $DataDir = Join-Path (Split-Path $PSScriptRoot -Parent) 'assetscan-data' }
 $DataDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DataDir)
+if ($ZipDir) { $ZipDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ZipDir) }
+$script:ZipFailed = $false
 
 $started = Get-Date
 $stamp = $started.ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
@@ -81,6 +86,22 @@ function Complete-Run {
         [IO.File]::AppendAllText((Join-Path $DataDir 'collections.log'), $line + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
     } catch { }
     return $finalDir
+}
+
+# With -ZipDir, packs the finished run into one zip and returns the footer that tells the
+# user to send it; otherwise (or if the zip fails) returns $Footer unchanged.
+function Save-RunZip {
+    param([string]$RunDir, [string]$Footer)
+    if (-not $ZipDir) { return $Footer }
+    try {
+        $zipPath = New-RunZip -RunDir $RunDir -ZipPath (Join-Path $ZipDir ('assetscan_{0}.zip' -f (Split-Path -Leaf $RunDir)))
+        Write-Log "Zip to send back: $zipPath"
+        return $script:ZipSendNote + [Environment]::NewLine + $zipPath
+    } catch {
+        Write-Log "Could not write the zip in ${ZipDir}: $($_.Exception.Message)" 'ERROR'
+        $script:ZipFailed = $true
+        return $Footer + [Environment]::NewLine + [regex]::Unescape('O arquivo .zip n\u00e3o p\u00f4de ser criado, veja run.log')
+    }
 }
 
 function Show-Result {
@@ -141,9 +162,11 @@ if (-not $answer.Accepted) {
     Write-Host ''
     Write-Host 'Coleta recusada: nenhuma informacao do sistema foi coletada.' -ForegroundColor Yellow
     Write-Host "Consent refusal recorded in $finalDir"
+    $footer = Save-RunZip -RunDir $finalDir -Footer "Recusa registrada em $finalDir"
     Show-Result -Heading ([regex]::Unescape('Coleta recusada')) `
         -Rows ([ordered]@{ hostname = $env:COMPUTERNAME; resultado = [regex]::Unescape('nenhuma informa\u00e7\u00e3o do sistema foi coletada') }) `
-        -Footer "Recusa registrada em $finalDir"
+        -Footer $footer
+    if ($script:ZipFailed) { exit 1 }
     exit 0
 }
 
@@ -386,11 +409,12 @@ $summary['programs'] = $softwareRows.Count
 Write-Host ''
 Write-Host '==================== DONE ====================' -ForegroundColor Green
 foreach ($k in $summary.Keys) { Write-Host ('{0,-15} {1}' -f $k, $summary[$k]) }
-$footer = "Salvo em $finalDir"
+Write-Host "Saved in $finalDir"
+$footer = Save-RunZip -RunDir $finalDir -Footer "Salvo em $finalDir"
 if ($script:Warnings.Count) {
     Write-Host ('{0} warning(s), see {1}' -f $script:Warnings.Count, (Join-Path $finalDir 'run.log')) -ForegroundColor Yellow
     $footer += [Environment]::NewLine + ('{0} aviso(s), veja run.log' -f $script:Warnings.Count)
 }
-Write-Host "Saved in $finalDir"
 Show-Result -Heading ([regex]::Unescape('Aquisi\u00e7\u00e3o conclu\u00edda')) -Rows $summary -Footer $footer
+if ($script:ZipFailed) { exit 1 }
 exit 0

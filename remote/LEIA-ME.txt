@@ -1,0 +1,18 @@
+AssetScan - inventário deste computador
+=======================================
+
+1. Baixe o AssetScan.exe e dê dois cliques nele.
+   Se aparecer "O Windows protegeu o computador", clique em
+   "Mais informações" e depois em "Executar assim mesmo".
+
+2. Leia o termo de ciência, digite seu e-mail corporativo e clique em "Aceitar".
+
+3. Aguarde de 10 a 60 segundos. Uma janela mostra o que foi coletado.
+   Clique em "Finalizar aquisição".
+
+4. Na Área de Trabalho fica um arquivo chamado assetscan_....zip.
+   Esse é o arquivo que nos interessa!
+
+Não é preciso instalar nada nem ter acesso de administrador. O programa não
+usa a internet: ele só lê o hardware e a lista de programas instalados deste
+computador, e só depois que você aceita o termo.

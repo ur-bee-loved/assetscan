@@ -78,6 +78,10 @@ $script:OtherInfoColumns = @(
 
 $script:FinishLabel = [regex]::Unescape('Finalizar aquisi\u00e7\u00e3o')
 
+# Shown above the zip path in the results window when -ZipDir is used (AssetScan.exe on
+# remote computers). Say here where the file should go, e.g. which Drive folder.
+$script:ZipSendNote = 'Envie este arquivo para a equipe de TI:'
+
 # Fields not collected from the machine (previous run or parameter); a blank value in a newer run keeps the last non-blank one.
 $script:OperatorFields = @('asset_id', 'department', 'location')
 
@@ -575,6 +579,35 @@ function Save-RunFiles {
     Write-CsvFile -Path (Join-Path $RunDir 'software.csv') -Columns @($script:SoftwareHeaders.Values) -Rows $sheetRows
 }
 
+# Packs one run folder into a zip whose entries are runs/<run folder>/<file>. Unpacking
+# such zips into a folder gives a data folder that Export.ps1 can read and merge.
+function New-RunZip {
+    param([string]$RunDir, [string]$ZipPath)
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $dir = Split-Path -Parent $ZipPath
+    if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    $name = Split-Path -Leaf $RunDir
+    $tmp = '{0}.{1}.tmp' -f $ZipPath, [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $done = $false
+    try {
+        $zip = [System.IO.Compression.ZipFile]::Open($tmp, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($f in @(Get-ChildItem -LiteralPath $RunDir -File)) {
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, "runs/$name/$($f.Name)")
+            }
+        } finally {
+            $zip.Dispose()
+        }
+        if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+        [IO.File]::Move($tmp, $ZipPath)
+        $done = $true
+    } finally {
+        if (-not $done) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+    return $ZipPath
+}
+
 function Read-RunMetas {
     param([string[]]$DataDirs, [string]$Key)
     foreach ($dir in @($DataDirs)) {
@@ -984,7 +1017,7 @@ function Show-ResultDialog {
     $list.GridLines = $true
     $list.HeaderStyle = [System.Windows.Forms.ColumnHeaderStyle]::Nonclickable
     $list.Location = New-Object System.Drawing.Point(20, 50)
-    $list.Size = New-Object System.Drawing.Size(600, 360)
+    $list.Size = New-Object System.Drawing.Size(600, 325)
     [void]$list.Columns.Add('Campo', 150)
     [void]$list.Columns.Add('Valor', 425)
     if ($null -ne $Rows) {
@@ -1001,8 +1034,8 @@ function Show-ResultDialog {
     $footerBox.Multiline = $true
     $footerBox.BorderStyle = [System.Windows.Forms.BorderStyle]::None
     $footerBox.BackColor = $form.BackColor
-    $footerBox.Location = New-Object System.Drawing.Point(20, 420)
-    $footerBox.Size = New-Object System.Drawing.Size(600, 44)
+    $footerBox.Location = New-Object System.Drawing.Point(20, 385)
+    $footerBox.Size = New-Object System.Drawing.Size(600, 80)
 
     $finish = New-Object System.Windows.Forms.Button
     $finish.Text = $script:FinishLabel
