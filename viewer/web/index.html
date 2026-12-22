@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>assetscan // inventory</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%230d0d0d'/%3E%3Crect x='3' y='5' width='18' height='11' fill='none' stroke='%23ffcc00' stroke-width='2'/%3E%3Cpath d='M8 20h8M12 16v4' stroke='%23ffcc00' stroke-width='2'/%3E%3Crect x='10' y='9' width='4' height='4' fill='%23ff2d78'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=JetBrains+Mono:wght@100..800&display=swap">
+  <link rel="stylesheet" href="css/sprawl-tokens.css">
+  <link rel="stylesheet" href="css/viewer.css">
+  <script type="module" src="js/viewer.js"></script>
+</head>
+<body>
+  <header class="band">
+    <div class="band__row">
+      <div class="brand">
+        <div class="prompt" aria-hidden="true"><span class="prompt__mark">&gt;_</span><span data-i18n="prompt">ASSET INVENTORY</span></div>
+        <h1 class="slab">assetscan</h1>
+        <div class="brand__sub"><span data-i18n="sub.usb">USB sticks</span><span data-i18n="sub.lan">LAN only</span><span id="hub-link" hidden><a class="hub-link" href="../" data-i18n="hub">&#9664; Hub</a></span></div>
+      </div>
+      <div class="readouts" id="readouts" aria-label="Totals"></div>
+      <button class="lang" id="lang" type="button" title="Switch language">Português</button>
+    </div>
+  </header>
+  <nav class="nav" aria-label="Views" id="nav"><div class="tabs" id="tabs"></div></nav>
+  <main class="view" id="view" aria-busy="true">
+    <noscript><p class="notice">This page reads the inventory with a script. Without it, use Export.ps1 on the stick. / Esta página lê o inventário com um script. Sem ele, use o Export.ps1 do pendrive.</p></noscript>
+  </main>
+  <footer class="foot" id="foot"></footer>
+</body>
+</html>
