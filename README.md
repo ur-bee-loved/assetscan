@@ -22,6 +22,11 @@ It runs on Windows PowerShell 5.1, which is built into Windows 10 and 11, so not
 is installed on the computer being inventoried. It uses no admin rights and no
 network.
 
+The run folders can also be read on the Pi hub, next to portmap and netaudit:
+[viewer/](viewer/README.md) is a web page of every machine, its programs and
+consent answers, fed by uploading a stick's `assetscan-data` folder from the
+browser, and it downloads the same CSV files built from every stick at once.
+
 ## Putting it on the stick
 
 Copy the **contents** of `usb/` to the root of the USB drive:
@@ -358,3 +363,6 @@ starts `RUN.cmd`.
 ```powershell
 ./tests/Test-AssetScan.ps1
 ```
+
+The viewer has its own tests (`viewer/tests`, `viewer/web/tests`) and workflow
+(`.github/workflows/viewer.yml`); see [viewer/README.md](viewer/README.md#tests).

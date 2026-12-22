@@ -1,0 +1,54 @@
+# The assetscan viewer as a service, behind the hub's nginx at /assetscan/.
+#
+# deploy/install.sh installs this file with your user, the checkout's folder
+# and the port filled in. To copy it by hand instead, change User=, the
+# /home/pi/assetscan paths and AS_WEB_PORT first.
+
+[Unit]
+Description=assetscan viewer: machines, programs and consent collected on USB sticks
+After=network.target
+
+[Service]
+Type=notify
+User=pi
+Environment=AS_WEB_HOST=127.0.0.1
+Environment=AS_WEB_PORT=8767
+Environment=AS_DATA=/home/pi/assetscan/viewer/data
+ExecStart=/usr/bin/python3 /home/pi/assetscan/viewer/server.py --quiet
+Restart=on-failure
+RestartSec=5
+
+# The page has no login and nginx on this machine is its only client, so it
+# listens on 127.0.0.1 and accepts nothing else, whatever the firewall says.
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+# Sandbox: everything is read-only except data/, where uploaded run folders go.
+# The files it writes there are readable by its user only (UMask): they hold
+# names, e-mail addresses and serial numbers.
+UMask=0077
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/pi/assetscan/viewer/data
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target
